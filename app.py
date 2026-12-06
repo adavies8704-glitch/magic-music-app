@@ -253,15 +253,19 @@ st.html(
 )
 
 saved_code, saved_date = load_license()
-if not st.session_state.get("activated") and saved_code and license_active(saved_code, saved_date):
+if not st.session_state.get("activated") and saved_code:
     if ONLINE:
         res = activate_online(saved_code)
         if res.get("ok"):
             st.session_state["activated"] = True
         elif res.get("reason") == "used_other_device":
             st.session_state["blocked"] = True
-    else:
+        elif res.get("reason") == "expired":
+            st.session_state["expired"] = True
+    elif license_active(saved_code, saved_date):
         st.session_state["activated"] = True
+    else:
+        st.session_state["expired"] = True
 
 if st.session_state.get("blocked"):
     st.title("Magic Music")
@@ -270,12 +274,12 @@ if st.session_state.get("blocked"):
 
 if not st.session_state.get("activated"):
     st.title("Magic Music")
-    expired = bool(saved_code) and not license_active(saved_code, saved_date)
+    expired = st.session_state.get("expired") or (bool(saved_code) and not license_active(saved_code, saved_date))
     if expired:
-        st.warning("Your 30-day access has expired. Enter a new activation code to continue.",
+        st.warning("Your subscription has expired. Enter a new activation code to continue.",
                    icon=":material/schedule:")
     else:
-        st.caption("Enter your activation code to continue (valid for 30 days).")
+        st.caption("Enter your activation code to continue.")
     with st.form("activate_form", border=False):
         entered = st.text_input("Activation code", key="license_input",
                                 placeholder="MUSIC-123456-XXXX-XXXX-XXXXX")
@@ -296,8 +300,10 @@ if not st.session_state.get("activated"):
                     st.rerun()
                 elif res.get("reason") == "used_other_device":
                     st.error("This code was already used on another device.")
+                elif res.get("reason") == "expired":
+                    st.error("This code's subscription has expired. Ask the seller to renew it.")
                 elif res.get("reason") == "network":
-                    st.error("Could not reach the activation server. Check your internet and try again.")
+                    st.error("Could not reach the subscription server. Check your internet and try again.")
                 else:
                     st.error("Invalid activation code.")
             else:
