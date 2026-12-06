@@ -78,7 +78,26 @@ def activate_online(code: str) -> dict:
 
 
 ACTIVATION_DAYS = 30
+FREE_LIMIT = 2
 HISTORY_FILE = LICENSE_FILE.parent / "used_codes.txt"
+FREE_FILE = LICENSE_FILE.parent / "free_searches.txt"
+
+
+def load_free() -> int:
+    try:
+        return int(FREE_FILE.read_text(encoding="utf-8").strip() or "0")
+    except (OSError, ValueError):
+        return 0
+
+
+def add_free() -> int:
+    n = load_free() + 1
+    try:
+        FREE_FILE.parent.mkdir(parents=True, exist_ok=True)
+        FREE_FILE.write_text(str(n), encoding="utf-8")
+    except OSError:
+        pass
+    return n
 
 
 def load_license() -> tuple[str, str]:
@@ -272,14 +291,12 @@ if st.session_state.get("blocked"):
     st.error("This code has already been activated on another device.", icon=":material/block:")
     st.stop()
 
-if not st.session_state.get("activated"):
+if not st.session_state.get("activated") and load_free() >= FREE_LIMIT:
     st.title("Magic Music")
     expired = st.session_state.get("expired") or (bool(saved_code) and not license_active(saved_code, saved_date))
-    if expired:
-        st.warning("Your subscription has expired. Enter a new activation code to continue.",
-                   icon=":material/schedule:")
-    else:
-        st.caption("Enter your activation code to continue.")
+    st.warning("Your free searches are used up. Enter an activation code to subscribe.",
+               icon=":material/lock:")
+    st.caption("Plans: R500 once (lifetime) · R50/month (30 days).")
     with st.form("activate_form", border=False):
         entered = st.text_input("Activation code", key="license_input",
                                 placeholder="MUSIC-123456-XXXX-XXXX-XXXXX")
@@ -316,6 +333,11 @@ if not st.session_state.get("activated"):
                     st.error("Invalid activation code.")
     st.stop()
 
+if not st.session_state.get("activated"):
+    left = max(0, FREE_LIMIT - load_free())
+    st.info(f"Free preview: {left} of {FREE_LIMIT} searches left. Subscribe to keep going.",
+            icon=":material/volunteer_activism:")
+
 with st.container(horizontal=True, vertical_alignment="center"):
     st.image(LOGO, width=110, alt="Magic Music logo")
     with st.container():
@@ -342,6 +364,8 @@ if submitted:
     if not query.strip():
         st.warning("Enter a search term first.")
     else:
+        if not st.session_state.get("activated"):
+            add_free()
         try:
             st.session_state["results"] = search_music(query.strip(), count)
             st.session_state["last_query"] = query.strip()
