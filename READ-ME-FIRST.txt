@@ -1,0 +1,32 @@
+MAGIC MUSIC — MOBILE APP (INSTALLABLE / PWA)
+===========================================
+This is the customer mobile version. It installs on a phone home screen
+like an app and still requires an activation key.
+
+WHAT'S INSIDE
+  index.html            - the installable app shell (loads your Magic Music)
+  manifest.webmanifest  - app name, icons, colors
+  sw.js                 - offline shell
+  icons/                - app icons (192, 512)
+
+ONE-TIME SETUP (by you, the seller)
+  1. Deploy the Magic Music web app to Streamlit Community Cloud
+     (repo magic-music, main file app.py). Copy its URL, e.g.
+     https://magic-music-xxxx.streamlit.app
+  2. Open index.html in a text editor and set:
+        const APP_URL = "https://magic-music-xxxx.streamlit.app";
+  3. Host THIS folder on any free HTTPS static host:
+        - Netlify Drop: https://app.netlify.com/drop (drag the folder)
+        - or GitHub Pages, Vercel, Cloudflare Pages
+  4. Give customers the hosted link of this folder.
+
+HOW CUSTOMERS USE IT
+  - Open the link on their phone (Chrome/Safari).
+  - Tap "Install" (or Share -> Add to Home Screen).
+  - Launch Magic Music from the home screen.
+  - Enter their activation key (valid 30 days).
+
+NOTE
+  The downloader needs the hosted Magic Music app (it can't run fully
+  offline on a phone). The PWA wraps that hosted app and makes it feel
+  like a native installed app.

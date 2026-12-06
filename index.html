@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0E1524">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Magic Music</title>
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="apple-touch-icon" href="./icons/icon-192.png">
+<style>
+  :root{--gold:#D4AF37;--bg:#05070E;--panel:#0E1524;--blue:#00A0FF}
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:var(--bg);color:#E8E8E8;
+    font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;overflow:hidden}
+  #app{position:fixed;inset:0;border:0;width:100%;height:100%;background:var(--bg)}
+  .bar{position:fixed;left:0;right:0;top:0;height:52px;display:flex;align-items:center;
+    gap:10px;padding:0 12px;background:linear-gradient(180deg,#0E1524,#070B16);
+    border-bottom:1px solid rgba(0,170,255,.35);z-index:5}
+  .bar .name{font-weight:800;color:var(--gold);letter-spacing:.3px}
+  .bar .tag{color:#9AA7C7;font-size:12px;font-style:italic;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .btn{background:linear-gradient(90deg,#F4E08A,#D4AF37 60%,#B8860B);color:#1A1400;border:0;
+    border-radius:10px;padding:8px 12px;font-weight:700;font-size:14px}
+  #stage{position:fixed;inset:52px 0 0 0}
+  .center{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;
+    gap:14px;padding:24px;text-align:center}
+  .center h1{color:var(--gold);margin:0}
+  .center p{color:#9AA7C7;margin:0;max-width:520px}
+  .qr{width:180px;height:180px;background:#fff;border-radius:12px;padding:8px}
+</style>
+</head>
+<body>
+  <div class="bar">
+    <span class="name">Magic Music</span>
+    <span class="tag">by Merqanta · Music • Faith • Inspiration</span>
+    <button class="btn" id="install" style="display:none">Install</button>
+  </div>
+  <div id="stage">
+    <div class="center" id="setup">
+      <h1>Magic Music</h1>
+      <p id="msg">Loading your studio…</p>
+    </div>
+  </div>
+  <iframe id="app" title="Magic Music app" style="display:none"></iframe>
+<script>
+  // ==== CONFIG: set this to your deployed Streamlit Cloud URL ====
+  const APP_URL = "https://YOUR-APP-NAME.streamlit.app";
+  // ===============================================================
+
+  const stage = document.getElementById("stage");
+  const app = document.getElementById("app");
+  const msg = document.getElementById("msg");
+
+  if (!APP_URL || APP_URL.includes("YOUR-APP-NAME")) {
+    msg.innerHTML = "Set <b>APP_URL</b> in index.html to your Streamlit Cloud link, then host this folder (Netlify, GitHub Pages, or any HTTPS host). The app still requires an activation key.";
+  } else {
+    app.src = APP_URL;
+    app.style.display = "block";
+    document.getElementById("setup").style.display = "none";
+  }
+
+  let deferred;
+  window.addEventListener("beforeinstallprompt", (e) => {
+    e.preventDefault(); deferred = e;
+    document.getElementById("install").style.display = "inline-block";
+  });
+  document.getElementById("install").onclick = async () => {
+    if (!deferred) return;
+    deferred.prompt(); await deferred.userChoice; deferred = null;
+    document.getElementById("install").style.display = "none";
+  };
+  if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js");
+</script>
+</body></html>
