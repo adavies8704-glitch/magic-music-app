@@ -2,12 +2,14 @@
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
+import tempfile
 import urllib.error
 import urllib.request
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import streamlit as st
@@ -215,24 +217,53 @@ def pitch_shift(path: Path, semitones: int) -> Path:
     return path
 
 
-def download_one(url: str, out_dir: str, quality: str, semitones: int = 0) -> Path:
-    out_tmpl = str(Path(out_dir) / "%(title)s.%(ext)s")
-    before = set(Path(out_dir).glob("*.mp3"))
+def download_audio(url: str, semitones: int = 0) -> Path:
+    """Download best audio via yt-dlp (no ffmpeg required). Returns the file path."""
+    tmpdir = Path(tempfile.mkdtemp(prefix="magicmusic_"))
+    out_tmpl = str(tmpdir / "%(title)s.%(ext)s")
     cmd = [
         sys.executable, "-m", "yt_dlp",
-        "-x", "--audio-format", "mp3", "--audio-quality", quality,
-        "--no-playlist", "--no-warnings", "--quiet", "--no-progress",
+        "-f", "bestaudio", "--no-playlist", "--no-warnings",
+        "--quiet", "--no-progress",
         "--retries", "10", "--fragment-retries", "10", "--retry-sleep", "3",
         "-o", out_tmpl, url,
     ]
     _run(cmd, timeout=600)
-    new = set(Path(out_dir).glob("*.mp3")) - before
-    if new:
-        path = max(new, key=lambda p: p.stat().st_mtime)
-    else:
-        files = sorted(Path(out_dir).glob("*.mp3"), key=lambda p: p.stat().st_mtime)
-        path = files[-1] if files else Path()
-    return pitch_shift(path, semitones)
+    files = [f for f in tmpdir.glob("*") if f.is_file() and not f.name.endswith(".part")]
+    if not files:
+        return Path()
+    path = max(files, key=lambda p: p.stat().st_mtime)
+    if semitones != 0:
+        path = pitch_shift(path, semitones)
+    return path
+
+
+def download_one(url: str, out_dir: str, quality: str, semitones: int = 0) -> tuple[Path, str]:
+    """Download audio; return (path, mime). Persists a copy to out_dir when ffmpeg
+    is available (desktop exe). On hosted/web, caller serves bytes via download_button."""
+    path = download_audio(url, semitones)
+    if not path or not path.exists():
+        return Path(), ""
+    mime = "audio/mpeg" if path.suffix.lower() == ".mp3" else "audio/webm"
+    target_dir = Path(out_dir) if out_dir else None
+    if FFMPEG and target_dir:
+        try:
+            target_dir.mkdir(parents=True, exist_ok=True)
+            dest = target_dir / path.name
+            if dest != path:
+                if not (dest.exists() and dest.stat().st_size == path.stat().st_size):
+                    shutil.copy2(path, dest)
+        except OSError:
+            pass
+    return path, mime
+
+
+FFMPEG = shutil.which("ffmpeg")
+
+
+def needs_server_download() -> bool:
+    """True on hosted/cloud where ffmpeg is absent and files must be served back."""
+    return not FFMPEG
 
 
 st.set_page_config(page_title="Magic Music", page_icon=LOGO)
@@ -422,31 +453,55 @@ if results:
             target_dir = None
         if target_dir is None or not target_dir.exists():
             st.error("Download folder does not exist. Fix it in Manage app.")
-        else:
-            targets = list(range(len(results))) if allbtn else sel_indices
-            if not targets:
-                st.info("Select at least one track.")
             else:
-                bar = st.progress(0.0, text="Starting…")
-                done, failed = 0, []
-                for n, idx in enumerate(targets, 1):
-                    r = results[idx]
-                    bar.progress(n / len(targets), text=f"Downloading {r['title']}…")
-                    try:
-                        path = download_one(r["url"], out_dir, quality, keychange)
-                        if path and path.exists():
-                            done += 1
-                        else:
-                            failed.append(r["title"])
-                    except Exception as exc:  # noqa: BLE001
-                        failed.append(f"{r['title']} ({exc})")
-                bar.empty()
-                key_txt = f" in key {keychange:+d}" if keychange else ""
-                st.success(f"Downloaded {done}/{len(targets)}{key_txt} to {out_dir}")
-                if failed:
-                    with st.expander(f"{len(failed)} failed"):
-                        for f in failed:
-                            st.write(f"- {f}")
+                targets = list(range(len(results))) if allbtn else sel_indices
+                if not targets:
+                    st.info("Select at least one track.")
+                else:
+                    bar = st.progress(0.0, text="Preparing…")
+                    done, failed = 0, []
+                    files_to_offer = []
+                    for n, idx in enumerate(targets, 1):
+                        r = results[idx]
+                        bar.progress(n / len(targets), text=f"Preparing {r['title']}…")
+                        try:
+                            path, mime = download_one(r["url"], out_dir, quality, keychange)
+                            if path and path.exists():
+                                files_to_offer.append((path, mime, r["title"], idx))
+                                done += 1
+                            else:
+                                failed.append(r["title"])
+                        except Exception as exc:  # noqa: BLE001
+                            failed.append(f"{r['title']} ({exc})")
+                    bar.empty()
+                    if files_to_offer:
+                        key_txt = f" in key {keychange:+d}" if keychange else ""
+                        saved_txt = ""
+                        if FFMPEG:
+                            saved_txt = f" (also saved to {out_dir})"
+                        st.success(f"Prepared {done}/{len(targets)}{key_txt}{saved_txt}")
+                        for path, mime, title, idx in files_to_offer:
+                            try:
+                                data = path.read_bytes()
+                            except Exception:
+                                continue
+                            st.download_button(
+                                label=f"⬇ {title}",
+                                data=data,
+                                file_name=path.name,
+                                mime=mime,
+                                key=f"dl_{idx}",
+                            )
+                            try:
+                                path.unlink(missing_ok=True)
+                            except Exception:
+                                pass
+                    else:
+                        st.error("No tracks could be prepared.")
+                    if failed:
+                        with st.expander(f"{len(failed)} failed"):
+                            for f in failed:
+                                st.write(f"- {f}")
 else:
     st.info("Search for something to get started.")
 
