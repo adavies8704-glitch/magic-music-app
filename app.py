@@ -445,63 +445,54 @@ if results:
         allbtn = st.button("Download all", icon=":material/download_done:", width="stretch")
 
     if dl or allbtn:
-        target_dir = Path(out_dir) if out_dir else None
-        try:
-            if target_dir is not None:
-                target_dir.mkdir(parents=True, exist_ok=True)
-        except OSError:
-            target_dir = None
-        if target_dir is None or not target_dir.exists():
-            st.error("Download folder does not exist. Fix it in Manage app.")
-            else:
-                targets = list(range(len(results))) if allbtn else sel_indices
-                if not targets:
-                    st.info("Select at least one track.")
-                else:
-                    bar = st.progress(0.0, text="Preparing…")
-                    done, failed = 0, []
-                    files_to_offer = []
-                    for n, idx in enumerate(targets, 1):
-                        r = results[idx]
-                        bar.progress(n / len(targets), text=f"Preparing {r['title']}…")
-                        try:
-                            path, mime = download_one(r["url"], out_dir, quality, keychange)
-                            if path and path.exists():
-                                files_to_offer.append((path, mime, r["title"], idx))
-                                done += 1
-                            else:
-                                failed.append(r["title"])
-                        except Exception as exc:  # noqa: BLE001
-                            failed.append(f"{r['title']} ({exc})")
-                    bar.empty()
-                    if files_to_offer:
-                        key_txt = f" in key {keychange:+d}" if keychange else ""
-                        saved_txt = ""
-                        if FFMPEG:
-                            saved_txt = f" (also saved to {out_dir})"
-                        st.success(f"Prepared {done}/{len(targets)}{key_txt}{saved_txt}")
-                        for path, mime, title, idx in files_to_offer:
-                            try:
-                                data = path.read_bytes()
-                            except Exception:
-                                continue
-                            st.download_button(
-                                label=f"⬇ {title}",
-                                data=data,
-                                file_name=path.name,
-                                mime=mime,
-                                key=f"dl_{idx}",
-                            )
-                            try:
-                                path.unlink(missing_ok=True)
-                            except Exception:
-                                pass
+        targets = list(range(len(results))) if allbtn else sel_indices
+        if not targets:
+            st.info("Select at least one track.")
+        else:
+            bar = st.progress(0.0, text="Preparing…")
+            done, failed = 0, []
+            files_to_offer = []
+            for n, idx in enumerate(targets, 1):
+                r = results[idx]
+                bar.progress(n / len(targets), text=f"Preparing {r['title']}…")
+                try:
+                    path, mime = download_one(r["url"], out_dir, quality, keychange)
+                    if path and path.exists():
+                        files_to_offer.append((path, mime, r["title"], idx))
+                        done += 1
                     else:
-                        st.error("No tracks could be prepared.")
-                    if failed:
-                        with st.expander(f"{len(failed)} failed"):
-                            for f in failed:
-                                st.write(f"- {f}")
+                        failed.append(r["title"])
+                except Exception as exc:  # noqa: BLE001
+                    failed.append(f"{r['title']} ({exc})")
+            bar.empty()
+            if files_to_offer:
+                key_txt = f" in key {keychange:+d}" if keychange else ""
+                saved_txt = ""
+                if FFMPEG:
+                    saved_txt = f" (also saved to {out_dir})"
+                st.success(f"Prepared {done}/{len(targets)}{key_txt}{saved_txt}")
+                for path, mime, title, idx in files_to_offer:
+                    try:
+                        data = path.read_bytes()
+                    except Exception:
+                        continue
+                    st.download_button(
+                        label=f"⬇ {title}",
+                        data=data,
+                        file_name=path.name,
+                        mime=mime,
+                        key=f"dl_{idx}",
+                    )
+                    try:
+                        path.unlink(missing_ok=True)
+                    except Exception:
+                        pass
+            else:
+                st.error("No tracks could be prepared.")
+            if failed:
+                with st.expander(f"{len(failed)} failed"):
+                    for f in failed:
+                        st.write(f"- {f}")
 else:
     st.info("Search for something to get started.")
 
