@@ -157,6 +157,13 @@ def sanitize(text: str) -> str:
     return re.sub(r"\s+", " ", text).strip()[:150]
 
 
+def youtube_embed(url: str) -> str:
+    m = re.search(r"(?:v=|youtu\.be/|embed/)([A-Za-z0-9_-]{11})", url)
+    if not m:
+        return url
+    return f"https://www.youtube.com/embed/{m.group(1)}?autoplay=1"
+
+
 @st.cache_data(ttl="20m", show_spinner="Searching…")
 def search_music(query: str, count: int) -> list[dict]:
     cmd = [
@@ -399,11 +406,8 @@ if results:
             ex = st.expander(":material/play_circle:  Preview", on_change="rerun", key=f"prev_{i}")
             if ex.open:
                 with ex:
-                    try:
-                        st.video(r["url"])
-                    except Exception:
-                        pass
-                    st.markdown(f"[Open on YouTube]({r['url']})")
+                    embed = youtube_embed(r["url"])
+                    st.iframe(embed, height=200)
 
     with st.container(horizontal=True, vertical_alignment="bottom"):
         dl = st.button("Download selected", icon=":material/download:", type="primary", width="stretch")
